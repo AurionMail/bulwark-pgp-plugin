@@ -896,7 +896,6 @@ export function useSettingsLogic() {
         oldSecret: { id: oldId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },
         newSecret: { id: newId, seed: newSecretEncryptedData.seedHex, iv: newSecretEncryptedData.ivHex }
       });
-      await api.logoutOthers();
       await syncKeysToAurion(api);
       await api.clearMessageCache();
       await api.deleteTree();
@@ -937,10 +936,7 @@ export function useSettingsLogic() {
         confirmLabel: host.i18n.t('settings.action.ok'),
       });
 
-      host.ui.openExternalUrl(cryptpadDomain + '/drive');
-      // used to force logout only for bulwark and not open another tab
-      host.storage.set('forceLogout', Date.now());
-      host.user.logout();
+      host.ui.openExternalUrl(cryptpadDomain + '/login?from=aurion');
       
       host.toast.success(host.i18n.t('settings.success.key_unlocked', { identity: rec.email || host.i18n.t('settings.label.generic_key') }));
       await refresh();
