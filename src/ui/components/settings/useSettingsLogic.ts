@@ -146,12 +146,15 @@ export function useSettingsLogic() {
     try {
       const text = new TextDecoder().decode(await file.arrayBuffer());
       const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass);
+      // we try to import to check if all is OK
+      let unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
       
       const hasDefaultKey = keys.some(k => k.default);
       await saveKeyRecord({ ...keyRecord, default: !hasDefaultKey });
       // we autimatically set the imported key as the main key for the mail. User can change the main key later.
       await handleSetMainPrivateKey(keyRecord, true);
-      const unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
+      // we relanch to get aes/hmac key in session if key in default/main
+      unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
 
        broadcastUnlockKey({ 
       id: keyRecord.id, 
@@ -929,6 +932,7 @@ export function useSettingsLogic() {
       if(dict[rec.id]){
         await persistPassphraseToDangerousStorage(rec.id, result.newPassphrase);
       }
+      host.toast.success("Your passphrase has been successfully changed!");
 
       await host.ui.confirm({
         title: host.i18n.t('settings.popup_title'),
