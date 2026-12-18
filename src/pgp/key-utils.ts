@@ -343,17 +343,17 @@ export async function deriveSecret(hmacKey: CryptoKey, salt: string): Promise<st
     .join('');
 }
 
-export async function recipientKeysFor(emails: string[]): Promise<{
-  found: Record<string, string>;
-  missing: string[];
-}> {
+export type RecipientKeys = { found: Record<string, string>; missing: string[] };
+
+
+export async function recipientKeysFor(emails: string[]): Promise<RecipientKeys> {
   const found: Record<string, string> = {};
   const missing: string[] = [];
 
   for (const email of emails) {
     const emailLower = email.toLowerCase();
     
-    // 1. Recherche du contact correspondant à l'email
+    // 1. search contacts for a matching email address and retrieve the first PGP key found
     const searchResults = await contacts.search(emailLower);
     const contact: ContactCard | undefined = searchResults.find((c) =>
       c.emails && Object.values(c.emails as Record<string, ContactEmail>).some((e) => e.address.toLowerCase() === emailLower)
@@ -362,7 +362,7 @@ export async function recipientKeysFor(emails: string[]): Promise<{
     let armoredKey: string | null = null;
 
     if (contact?.cryptoKeys) {
-      // 2. On récupère la première clé PGP valide
+      // 2. we get the first cryptoKey entry that is of type PGP
       const cryptoKeyEntry = Object.values(contact.cryptoKeys).find(
         (key) => key.mediaType === 'application/pgp-keys' || key.uri.startsWith('data:application/pgp-keys')
       );
@@ -376,7 +376,7 @@ export async function recipientKeysFor(emails: string[]): Promise<{
       }
     }
 
-    // 3. Attribution dans `found` ou `missing`
+    // 3. attribute the found armored key to the email or mark it as missing
     if (armoredKey) {
       found[email] = armoredKey;
     } else {
@@ -388,17 +388,17 @@ export async function recipientKeysFor(emails: string[]): Promise<{
 }
 
 export function decodePgpUri(uri: string): string {
-  // Cas Data URI Base64
+  // URI Base64
   if (uri.startsWith('data:')) {
     const base64Content = uri.split(',')[1];
     if (!base64Content) return '';
     
-    // Décodage Base64 vers UTF-8 propre
+    //  Base64 to UTF-8
     const binaryString = atob(base64Content);
     const bytes = Uint8Array.from(binaryString, (char) => char.charCodeAt(0));
     return new TextDecoder().decode(bytes);
   }
 
-  // Cas où l'URI contiendrait déjà directement le texte Armored
+  // if URI is not a data URI, return it as is (assuming it's already an armored key)
   return uri;
 }
