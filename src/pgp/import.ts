@@ -8,6 +8,7 @@ import { KDF_ITERATIONS, AES_KEY_LENGTH, settings, config } from '../shared.ts';
 import { deriveAesKeyFromPgpParams, getIndex } from '../cache.ts';
 import { type ContactCard } from '../util.ts';
 import { contacts } from '@plugin-host';
+import { backupMasterKey } from '../aurion/recovery.ts';
 
 
 // ── Definitions & Interfaces ──────────────────────────────────────────
@@ -42,6 +43,7 @@ export async function importOpenPgpPrivateKey(
   armoredPrivateKeyText: string,
   storagePassphrase: string,
   currentPassphrase: string,
+  RKeyPassphrase?: string
 ): Promise<{ keyRecord: KeyRecord; keyInfo: any }> {
   if (!armoredPrivateKeyText || typeof armoredPrivateKeyText !== 'string') {
     throw new Error('Invalid OpenPGP private key: text block required');
@@ -61,13 +63,6 @@ export async function importOpenPgpPrivateKey(
         passphrase: currentPassphrase
       });
     }
-    if (storagePassphrase) {
-      const protectedKey = await openpgp.encryptKey({
-        privateKey: privateKey as openpgp.PrivateKey,
-        passphrase: storagePassphrase
-      });
-      armoredPrivateKeyText = protectedKey.armor();
-    }
   } catch (err: any) {
     throw new Error(`OpenPGP key validation failed: ${err.message}`);
   }
@@ -81,7 +76,7 @@ export async function importOpenPgpPrivateKey(
 
   // 3. Encrypt private key for at-rest storage
   const textBytes = new TextEncoder().encode(armoredPrivateKeyText);
-  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase);
+  const { encrypted, salt, iv, argon2Params } = await encryptPrivateKeyData(textBytes.buffer, storagePassphrase, RKeyPassphrase);
 
   // 4. Generate KeyRecord
   //get current account ID
@@ -134,10 +129,10 @@ export async function unlockPrivateKey(record: KeyRecord, passphrase: string, au
   let hmacKey: CryptoKey | undefined;
 
   if(record.argon2Params !== undefined) {
-    masterKey = await deriveMasterHkdfKey(passphrase, record.salt, {
+    masterKey = (await deriveMasterHkdfKey(passphrase, record.salt, {
         ...ARGON2_DEFAULTS,
         ...record.argon2Params
-      });
+      })).key;
 
     PGPWrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   }else{//legacy path for existing keys without argon2Params
@@ -321,8 +316,9 @@ async function deriveWrappingKey(passphrase: string, salt: ArrayBuffer, iteratio
 async function deriveMasterHkdfKey(
   passphrase: string,
   salt: ArrayBuffer,
-  params = ARGON2_DEFAULTS
-): Promise<CryptoKey> {
+  params = ARGON2_DEFAULTS,
+  extractable = false
+): Promise<{ key: CryptoKey; rawBytes: Uint8Array }> {
   const rawKeyBytes = await argon2id({
     password: passphrase,
     salt: new Uint8Array(salt),
@@ -330,18 +326,20 @@ async function deriveMasterHkdfKey(
     iterations: params.timeCost,
     memorySize: params.memoryCost,
     hashLength: params.hashLength,
-    outputType: 'binary'
+    outputType: 'binary',
   });
 
+  const rawBytes = new Uint8Array(rawKeyBytes);
 
-  // Importe en tant que clé maître HKDF (permet la dérivation de sous-clés)
-  return crypto.subtle.importKey(
+  const key = await crypto.subtle.importKey(
     'raw',
-    rawKeyBytes as BufferSource,
+    rawBytes,
     { name: 'HKDF' },
-    false,
+    extractable,
     ['deriveKey', 'deriveBits']
   );
+
+  return { key, rawBytes };
 }
 
 async function deriveSubKey(
@@ -375,8 +373,10 @@ async function deriveSubKey(
 
 async function encryptPrivateKeyData(
   pkcs8Bytes: ArrayBuffer,
-  passphrase: string
+  passphrase: string,
+  RKeyPassphrase?: string
 ): Promise<EncryptedData & { argon2Params?: typeof ARGON2_DEFAULTS }> {
+  console.log('Encrypting private key data for at-rest storage... The RKEYPassphrase is:', RKeyPassphrase);
   // Génération d'un sel unique de 16 octets
   const salt = crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer;
   const iv = crypto.getRandomValues(new Uint8Array(12)).buffer as ArrayBuffer;
@@ -388,9 +388,59 @@ async function encryptPrivateKeyData(
     return { encrypted, salt, iv };
   }
 
-  const masterKey = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
+  const {key: masterKey} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS);
+  if(RKeyPassphrase){
+    // Create an extractable version of the master key for backup
+    const {rawBytes} = await deriveMasterHkdfKey(passphrase, salt, ARGON2_DEFAULTS, false);
+    await backupMasterKey(rawBytes, RKeyPassphrase, passphrase);// TODO WARNING : le backup funtion attend la phrase de passe actuelle (ancienne) pour déchiffrer R. Il faut modifier.
+  }
   const wrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
   const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrappingKey, pkcs8Bytes);
 
   return { encrypted, salt, iv, argon2Params: ARGON2_DEFAULTS };
+}
+
+
+//// AURION PGP RECOVERY
+export async function unlockPrivateKeyFromHKDFKey(record: KeyRecord, bytes: Uint8Array<ArrayBufferLike>): Promise<UnlockResult> {
+  console.log('Unlocking private key for record ID:', record.id);
+  let PGPWrappingKey: CryptoKey | undefined;
+  let aesKey: CryptoKey | undefined;
+  let hmacKey: CryptoKey | undefined;
+
+  const rawBytes = new Uint8Array(bytes);
+  const masterKey = await crypto.subtle.importKey(
+    "raw",
+    rawBytes,
+    { name: 'HKDF' },
+    false,
+    ['deriveKey', 'deriveBits']
+  );
+    PGPWrappingKey = await deriveSubKey(masterKey, 'pgp-wrapping-key');
+  
+  let rawTextBytes: ArrayBuffer;
+  try {
+    rawTextBytes = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: record.iv },
+      PGPWrappingKey,
+      record.encryptedPrivateKey
+    );
+  } catch {
+    throw new Error('Incorrect passphrase');
+  }
+
+  const armoredPrivateKeyText = new TextDecoder().decode(rawTextBytes);
+  const parsedKey = await openpgp.readKey({ armoredKey: armoredPrivateKeyText });
+  let openPgpPrivateKey = parsedKey as openpgp.PrivateKey;
+  aesKey = await deriveSubKey(masterKey, 'aes-key');
+  hmacKey = await deriveSubKey(masterKey, 'secret-generator', true);
+
+
+  return {
+    unlockedPrivateKey: openPgpPrivateKey.armor(),
+    signingKey: openPgpPrivateKey.armor(),
+    decryptionKey: openPgpPrivateKey.armor(),
+    ...(aesKey && { aesKey }),
+    ...(hmacKey && { hmacKey })
+  };
 }

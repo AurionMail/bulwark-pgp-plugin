@@ -11,6 +11,8 @@ import { AccountState } from './components/settings/AccountState.tsx';
 import { DangerZone } from '../aurion/components/DangerZone.tsx';
 import { openCryptpad } from '../aurion/cryptpad/utils.ts';
 import { ProxySection } from '../aurion/components/ProxySection.tsx';
+import { RecoverySection } from '../aurion/components/RecoverySection.tsx';
+import { LogsSection } from '../aurion/components/LogsSection.tsx';
 
 export function SettingsSection() {
 const {
@@ -271,23 +273,23 @@ const {
         onImportCertFile={importCertFile}
         onSearchAndImportKey={handleSearchAndImportKey}
       />
-
-      <BackupSection
-        busy={busy}
-        jsonFileRef={jsonFileRef}
-        onExportJSON={handleExportJSON}
-        onImportJSON={handleImportJSON}
-        accountId={selectedAccountId}
-      />
       <ProxySection
         accountId={selectedAccountId}
         busy={busy}
+      />
+      <RecoverySection 
+      accountId={selectedAccountId}
+      busy={busy}
       />
       <DangerZone
       busy={busy}
       accountId={selectedAccountId}
       onChangePassphrase={changePass}
       onGlobalLogout={()=> {openCryptpad(true)}}
+      />
+      <LogsSection 
+      accountId={selectedAccountId}
+      busy={busy}
       />
     </div>
   );

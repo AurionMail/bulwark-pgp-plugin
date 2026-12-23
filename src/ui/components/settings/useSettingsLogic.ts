@@ -26,7 +26,7 @@ import { AccountEntry, bufferToBytes, bytesToBuffer, EncryptionAtRestConfig, gen
 import { changePassword } from '../../../pgp/change-passphrase.ts';
 import { settings } from '../../../shared.ts';
 import { getMasterPass } from '../../../aurion/session-broadcast.ts';
-import { fetchCryptDriveSecret } from '../../../aurion/cryptpad/utils.ts';
+import { fetchCryptDriveSecret, sendDATAtoCryptpad } from '../../../aurion/cryptpad/utils.ts';
 import { processSecret, sendToBridgeIframe } from '../../../aurion/secrets/sender.ts';
 import { initAurionAPI, syncKeysToAurion } from '../../../aurion/utils.ts';
 import { config } from '../../../shared.ts';
@@ -145,7 +145,7 @@ export function useSettingsLogic() {
     setBusy(true);
     try {
       const text = new TextDecoder().decode(await file.arrayBuffer());
-      const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass);
+      const { keyRecord } = await importOpenPgpPrivateKey(text, storagePass, currentPass, currentPass);
       // we try to import to check if all is OK
       let unlockedSession = await unlockPrivateKey(keyRecord, storagePass);
       
@@ -406,17 +406,8 @@ export function useSettingsLogic() {
 
       const newPass = newPassResult.newPassphrase;
 
-      // 5. Re-encrypt internal PGP key packets with the NEW passphrase
-      const parsedKey = await openpgp.readKey({ armoredKey: unlockedPrivateKey });
-      // unlockedPrivateKey is already decrypted at the PGP level, so we can re-encrypt it with the new passphrase
-      const reencryptedPgpKey = await openpgp.encryptKey({
-        privateKey: parsedKey as openpgp.PrivateKey,
-        passphrase: newPass
-      });
-      const newArmoredPgpKey = reencryptedPgpKey.armor();
-
       // 6. Import and update the ORIGINAL key record
-      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(newArmoredPgpKey, newPass, newPass);
+      const { keyRecord: updatedRecord } = await importOpenPgpPrivateKey(unlockedPrivateKey, newPass, newPass);
 
       // On restaure l'ID original exact et les flags/propriétés de la clé d'origine
       updatedRecord.id = originalRec.id;
@@ -728,7 +719,6 @@ export function useSettingsLogic() {
           type: 'ecc',
           curve: 'ed25519Legacy',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [
             {
               type: 'ecc',
@@ -742,7 +732,6 @@ export function useSettingsLogic() {
         ({ privateKey, revocationCertificate } = await openpgp.generateKey({
           type: 'curve25519',
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           subkeys: [{ type: 'curve25519', sign: false }],
           format: 'armored'
         }));
@@ -751,14 +740,13 @@ export function useSettingsLogic() {
           type: 'rsa',
           rsaBits: 4096,
           userIDs: [{ name: data.name, email: data.email }],
-          passphrase: data.pass,
           format: 'armored'
         }));
       }
       //if there is not default key, set this one as default
       // Check for an existing default key
       const hasDefaultKey = keys.some(k => k.default);
-      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass)).keyRecord;
+      let keyRecord = (await importOpenPgpPrivateKey(String(privateKey), data.pass, data.pass, data.pass)).keyRecord;
 
       if(autoAddToServerSideEncryption){
         await handleSetServerSideEncryption(keyRecord);
@@ -893,6 +881,7 @@ export function useSettingsLogic() {
       const { id: authId } = await api.createBridgeSecret(oldSecretEncryptedData.ciphertextHex);
       const { id: newId } = await api.createBridgeSecret(newSecretEncryptedData.ciphertextHex);
       const cryptpadDomain = await config('CryptpadURL');
+      await sendDATAtoCryptpad(cryptpadDomain);
       await sendToBridgeIframe(cryptpadDomain + '/bridge-minimal.html', cryptpadDomain, {
         type: 'CHANGE_SECRET',
         authSecret: { id: authId, seed: oldSecretEncryptedData.seedHex, iv: oldSecretEncryptedData.ivHex },

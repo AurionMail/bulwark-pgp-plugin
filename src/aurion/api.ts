@@ -61,6 +61,66 @@ export interface UnlockCodeResponse {
   unlock_code: string;
 }
 
+// ==========================================
+// RECOVERY VAULT MODELS
+// ==========================================
+
+export type RecoveryKeyType = 'words' | 'pass' | 'user';
+
+export interface KDFParams {
+  m: number; // uint32 - Memory cost in KiB
+  t: number; // uint32 - Time cost / iterations
+  p: number; // uint8  - Parallelism degree
+}
+
+export interface EncryptedMasterKey {
+  version: number;
+  alg: string;
+  iv: string;
+  ciphertext: string;
+  aad?: string;
+}
+
+export interface RecoveryKeyEntry {
+  id?: string;
+  type: RecoveryKeyType;
+  alg: string;
+  kdf?: string;
+  kdf_params?: KDFParams;
+  salt?: string;
+  iv?: string;
+  user_mail?: string;
+  key_fingerprint?: string;
+  ciphertext: string;
+  hash?: string;
+}
+
+export interface AddRecoveryKeysRequest {
+  format: string;
+  keys: RecoveryKeyEntry[];
+}
+
+export interface AddRecoveryKeysResponse {
+  status: string;
+  recovery_keys: RecoveryKeyEntry[];
+}
+
+export interface ListRecoveryKeysResponse {
+  recovery_keys: RecoveryKeyEntry[];
+  updated_at?: string;
+}
+
+export interface UpsertMasterKeyRequest {
+  format: string;
+  version: number;
+  encrypted_master_key: EncryptedMasterKey;
+}
+
+export interface UpsertMasterKeyResponse {
+  status: string;
+  version: number;
+}
+
 // Représentation réseau du Vault (où les ArrayBuffer/Uint8Array sont en string Base64)
 export interface NetworkVaultPayload {
   format: string;
@@ -69,6 +129,33 @@ export interface NetworkVaultPayload {
   keys?: any[]; // KeyRecord avec des strings au lieu des ArrayBuffers
   messageCache?: any[]; // EncryptedMessageCache avec des strings
   pluginsData?: any[];
+}
+
+export type LogType =
+  | 'password_changed'
+  | 'recovery_requested_by_truster_user'
+  | 'recovery_accessed_by_truster_user'
+  | 'recovery_accessed_by_words'
+  | 'account_placed_on_hold_by';
+
+export interface UserLog {
+  id: string;
+  userId: string;
+  createdAt: string;
+  type: LogType | string;
+  data: string;
+}
+
+export interface ListLogsParams {
+  limit?: number;
+  offset?: number;
+  type?: LogType | string;
+}
+
+export interface ListLogsResponse {
+  logs: UserLog[];
+  limit: number;
+  offset: number;
 }
 
 const base64ToUint8Array = (base64: string): Uint8Array => {
@@ -387,6 +474,77 @@ export class AurionAPI {
       body: JSON.stringify(body),
     });
   }
-}
 
-export const aurionApi = new AurionAPI('https://api.aurion.dev');
+  // ==========================================
+  // 5. RECOVERY VAULT (USER ENDPOINTS)
+  // ==========================================
+
+  public async addOrReplaceRecoveryKeys(
+    keys: RecoveryKeyEntry[],
+    format: string = 'aurionmail-recovery-data',
+  ): Promise<AddRecoveryKeysResponse> {
+    if (!Array.isArray(keys) || keys.length === 0) {
+      throw new Error('Recovery keys array must not be empty');
+    }
+
+    const payload: AddRecoveryKeysRequest = {
+      format,
+      keys,
+    };
+
+    return this.request<AddRecoveryKeysResponse>('/api/recovery-vault/keys', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async getRecoveryKeys(): Promise<ListRecoveryKeysResponse> {
+    return this.request<ListRecoveryKeysResponse>('/api/recovery-vault/keys', {
+      method: 'GET',
+    });
+  }
+
+  public async upsertRecoveryMasterKey(
+    encryptedMasterKey: EncryptedMasterKey,
+    version: number = 1,
+    format: string = 'aurionmail-recovery-data',
+  ): Promise<UpsertMasterKeyResponse> {
+    const payload: UpsertMasterKeyRequest = {
+      format,
+      version,
+      encrypted_master_key: encryptedMasterKey,
+    };
+
+    return this.request<UpsertMasterKeyResponse>('/api/recovery-vault/master-key', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public async getLogs(params: ListLogsParams = {}): Promise<ListLogsResponse> {
+    const search = new URLSearchParams();
+    if (params.limit !== undefined) search.set('limit', String(params.limit));
+    if (params.offset !== undefined) search.set('offset', String(params.offset));
+    if (params.type) search.set('type', params.type);
+
+    const query = search.toString();
+    const endpoint = query ? `/api/logs?${query}` : '/api/logs';
+
+    return this.request<ListLogsResponse>(endpoint, {
+      method: 'GET',
+    });
+  }
+
+  public async cancelRecoveryRequestLog(logId: string): Promise<UserLog> {
+    if (!logId.trim()) {
+      throw new Error('logId is required');
+    }
+
+    return this.request<UserLog>(
+      `/api/logs/${encodeURIComponent(logId.trim())}/cancel-recovery`,
+      {
+        method: 'POST',
+      },
+    );
+  }
+}
