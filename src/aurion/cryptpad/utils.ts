@@ -19,8 +19,11 @@ export async function fetchCryptDriveTreeSecret(): Promise<string | null> {
 
 export async function openCryptpad(logOutAll: boolean = false){
           const cryptpadDomain = await config('CryptpadURL');
-          await sendDATAtoCryptpad(cryptpadDomain, logOutAll);
-    
+          const send = await sendDATAtoCryptpad(cryptpadDomain, logOutAll)
+          if(!send){
+            return;
+          }
+
           host.ui.openExternalUrl(`${cryptpadDomain}/login?from=aurion`);
           if(logOutAll){
             await host.storage.set('logoutAsked', Date.now());
@@ -33,7 +36,7 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
           const secret = await fetchCryptDriveSecret();
           if (!secret) {
             host.toast.error("Unable to retrieve secret. Please ensure your default key is unlocked and try again.");
-            return;
+            return false;
           }
     
           const { ciphertextHex, ivHex, seedHex } = await processSecret(secret);
@@ -41,7 +44,7 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
           const treeSecret = await fetchCryptDriveTreeSecret();
           if (!treeSecret) {
             host.toast.error("Unable to retrieve tree secret. Please ensure your default key is unlocked and try again.");
-            return;
+            return false;
           }
           const api = await initAurionAPI();
           const { ciphertextHex: treeCiphertextHex, ivHex: treeIvHex, seedHex: treeSeedHex } = await processSecret(treeSecret);
@@ -52,7 +55,7 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
     
           if (!defaultAccount) {
             host.toast.error("No default connected account found.");
-            return;
+            return false;
           }
     
           const { avatarColor, email, serverUrl } = defaultAccount;
@@ -69,4 +72,5 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
             aurionToken: api.getToken(),
             logoutAll: logOutAll ? Date.now() : false,
           });
-}
+          return true;
+        }
