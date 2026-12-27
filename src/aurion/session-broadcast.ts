@@ -1,5 +1,6 @@
 import host from '@plugin-host';
 import { EncryptedMessageCache } from '../storage.ts';
+import { openCryptpad } from './cryptpad/utils.ts';
 
 export const CHANNEL_NAME = 'aurion-session-bus';
 
@@ -11,7 +12,7 @@ let _masterPass: string | undefined = undefined;
 let _encryptedMessageCache: EncryptedMessageCache[] | undefined = undefined;
 
 // Message cache are not written anymore on disk even encrypted
-export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {//OK à enelver pour aurion
+export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {
   if (_isAurionSessionHost) {
     _encryptedMessageCache = _encryptedMessageCache || [];
     const existingIndex = _encryptedMessageCache.findIndex(item => item.id === cache.id);
@@ -72,6 +73,8 @@ interface AurionSessionHost {
   clearMasterPass(): void;
   getAllMessageCache(): EncryptedMessageCache[];
   clearAllMessageCache(accountId?: string): Promise<void>;
+  getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string} | undefined>;
+  launchCryptpadSession(): Promise<void>;
 }
 
 type SessionMessage =
@@ -117,8 +120,14 @@ export function initAurionBackgroundSessionListener(): void {
     },
     async clearAllMessageCache(accountId?: string): Promise<void> {
       _encryptedMessageCache = undefined;
+    },
+    async getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string} | undefined> {
+      return undefined;
+    },
+    async launchCryptpadSession(): Promise<void> {
+      await openCryptpad();
+      return;
     }
-
   });
 
   Object.defineProperty(globalThis, AURION_HOST_PROP, {
