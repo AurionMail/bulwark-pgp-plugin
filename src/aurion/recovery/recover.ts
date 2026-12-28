@@ -81,7 +81,6 @@ export async function recoverAccount(
 
   await syncKeysToAurion(api);
   await api.clearMessageCache();
-  await api.deleteTree();
   await api.addMessages(await getAllMessageCache());
 
   const username = rec.email.split('@')[0];
