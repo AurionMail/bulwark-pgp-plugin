@@ -123,12 +123,12 @@ export function initAurionBackgroundSessionListener(): void {
       _encryptedMessageCache = undefined;
     },
     async getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string, username: string} | undefined> {
-      const baseData = await (await initAurionAPI()).getCryptpadData();
-      if (!baseData) {
-        return undefined;
-      }
       const secret = await fetchCryptDriveSecret();
       if (!secret) {
+        return undefined;
+      }
+      const baseData = await (await initAurionAPI()).getCryptpadData();
+      if (!baseData) {
         return undefined;
       }
       return {
