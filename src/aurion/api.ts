@@ -158,6 +158,14 @@ export interface ListLogsResponse {
   offset: number;
 }
 
+export interface CryptpadDataResponse {
+  username: string;
+  sso_seed: string;
+  public_key: string;
+  block: string;
+  token: string;
+}
+
 const base64ToUint8Array = (base64: string): Uint8Array => {
   const result = base64ToBuffer(base64);
   if (result) return new Uint8Array(result);
@@ -531,6 +539,12 @@ export class AurionAPI {
     const endpoint = query ? `/api/logs?${query}` : '/api/logs';
 
     return this.request<ListLogsResponse>(endpoint, {
+      method: 'GET',
+    });
+  }
+
+  public async getCryptpadData(): Promise<CryptpadDataResponse> {
+    return this.request<CryptpadDataResponse>('/api/auth/cryptpad/info', {
       method: 'GET',
     });
   }

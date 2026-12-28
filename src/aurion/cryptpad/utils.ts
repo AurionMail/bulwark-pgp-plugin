@@ -17,9 +17,9 @@ export async function fetchCryptDriveTreeSecret(): Promise<string | null> {
 }
 
 
-export async function openCryptpad(logOutAll: boolean = false){
+export async function openCryptpad(logOutAll: boolean = false, initAccount: boolean = false): Promise<void> {
           const cryptpadDomain = await config('CryptpadURL');
-          const send = await sendDATAtoCryptpad(cryptpadDomain, logOutAll)
+          const send = await sendDATAtoCryptpad(cryptpadDomain, logOutAll, initAccount)
           if(!send){
             return;
           }
@@ -32,7 +32,7 @@ export async function openCryptpad(logOutAll: boolean = false){
           }
 }
 
-export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: boolean = false){
+export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: boolean = false, initAccount: boolean = false){
           const secret = await fetchCryptDriveSecret();
           if (!secret) {
             host.toast.error("Unable to retrieve secret. Please ensure your default key is unlocked and try again.");
@@ -71,6 +71,7 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
             treeSecret: { id: treeId, seed: treeSeedHex, iv: treeIvHex },
             aurionToken: api.getToken(),
             logoutAll: logOutAll ? Date.now() : false,
+            initAccount: initAccount ? true : false
           });
           return true;
         }

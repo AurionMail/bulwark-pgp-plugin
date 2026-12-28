@@ -1,6 +1,7 @@
 import host from '@plugin-host';
 import { EncryptedMessageCache } from '../storage.ts';
-import { openCryptpad } from './cryptpad/utils.ts';
+import { fetchCryptDriveSecret, openCryptpad } from './cryptpad/utils.ts';
+import { initAurionAPI } from './utils.ts';
 
 export const CHANNEL_NAME = 'aurion-session-bus';
 
@@ -73,8 +74,8 @@ interface AurionSessionHost {
   clearMasterPass(): void;
   getAllMessageCache(): EncryptedMessageCache[];
   clearAllMessageCache(accountId?: string): Promise<void>;
-  getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string} | undefined>;
-  launchCryptpadSession(): Promise<void>;
+  getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string, username: string} | undefined>;
+  launchCryptpadSession(initAccount?: boolean): Promise<void>;
 }
 
 type SessionMessage =
@@ -121,11 +122,24 @@ export function initAurionBackgroundSessionListener(): void {
     async clearAllMessageCache(accountId?: string): Promise<void> {
       _encryptedMessageCache = undefined;
     },
-    async getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string} | undefined> {
-      return undefined;
+    async getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string, username: string} | undefined> {
+      const baseData = await (await initAurionAPI()).getCryptpadData();
+      if (!baseData) {
+        return undefined;
+      }
+      const secret = await fetchCryptDriveSecret();
+      if (!secret) {
+        return undefined;
+      }
+      return {
+        username: baseData.username,
+        ssoSeed: baseData.sso_seed,
+        password: secret,
+        token: baseData.token,
+      };
     },
-    async launchCryptpadSession(): Promise<void> {
-      await openCryptpad();
+    async launchCryptpadSession(initAccount: boolean = false): Promise<void> {
+      await openCryptpad(false, initAccount);
       return;
     }
   });
