@@ -11,6 +11,7 @@ const AURION_HOST_METHODS = ['setMasterPass', 'getMasterPass', 'clearMasterPass'
 let _isAurionSessionHost = false;
 let _masterPass: string | undefined = undefined;
 let _encryptedMessageCache: EncryptedMessageCache[] | undefined = undefined;
+let _attachmentsCache: Record<string, { dataUrl: string; name: string }[]> | undefined = undefined;// first string is emailId
 
 // Message cache are not written anymore on disk even encrypted
 export async function saveMessageCache(cache: EncryptedMessageCache): Promise<void> {
@@ -74,8 +75,11 @@ interface AurionSessionHost {
   clearMasterPass(): void;
   getAllMessageCache(): EncryptedMessageCache[];
   clearAllMessageCache(accountId?: string): Promise<void>;
+  clearAllAttachmentsCache(): Promise<void>;
   getCryptpadSession(): Promise<{ssoSeed: string, password: string, token: string, username: string} | undefined>;
   launchCryptpadSession(initAccount?: boolean): Promise<void>;
+  addAttachmentToCache(emailId: string, dataUrl: string, name: string): void;
+  getAttachmentFromCache(emailId: string, name: string): { dataUrl: string; name: string } | undefined;
 }
 
 type SessionMessage =
@@ -116,8 +120,22 @@ export function initAurionBackgroundSessionListener(): void {
     clearMasterPass() {
       _masterPass = undefined;
     },
+    addAttachmentToCache(emailId: string, dataUrl: string, name: string) {
+      _attachmentsCache = _attachmentsCache || {};
+      _attachmentsCache[emailId] = [...(_attachmentsCache[emailId] || []), { dataUrl, name }];
+    },
+    getAttachmentFromCache(emailId: string, name: string): { dataUrl: string; name: string } | undefined {
+      const cache = _attachmentsCache?.[emailId];
+      if (!cache) {
+        return undefined;
+      }
+      return cache.find(item => item.name === name);
+    },
     getAllMessageCache(): EncryptedMessageCache[] {
       return _encryptedMessageCache || [];
+    },
+    async clearAllAttachmentsCache(): Promise<void> {
+      _attachmentsCache = undefined;
     },
     async clearAllMessageCache(accountId?: string): Promise<void> {
       _encryptedMessageCache = undefined;
@@ -187,4 +205,36 @@ export async function getMasterPass(): Promise<string | undefined> {
     return _masterPass;
   }
   return findAurionSessionHost()?.getMasterPass();
+}
+
+export async function addAttachmentToCache(emailId: string, dataUrl: string, name: string): Promise<void> {
+  if (_isAurionSessionHost) {
+    _attachmentsCache = _attachmentsCache || {};
+    _attachmentsCache[emailId] = [...(_attachmentsCache[emailId] || []), { dataUrl, name }];
+    return;
+  }
+
+  const sessionHost = findAurionSessionHost();
+  if (sessionHost) {
+
+    sessionHost.addAttachmentToCache(emailId, dataUrl, name);
+  }
+}
+
+export async function getAttachmentFromCache(emailId: string, name: string): Promise<{ dataUrl: string; name: string } | undefined> {
+  if (_isAurionSessionHost) {
+    return _attachmentsCache?.[emailId]?.find(item => item.name === name);
+  }
+  return findAurionSessionHost()?.getAttachmentFromCache(emailId, name);
+}
+
+export async function clearAllAttachmentsCache(): Promise<void> {
+  if (_isAurionSessionHost) {
+    _attachmentsCache = undefined;
+    return;
+  }
+  const sessionHost = findAurionSessionHost();
+  if (sessionHost) {
+    await sessionHost.clearAllAttachmentsCache();
+  }
 }

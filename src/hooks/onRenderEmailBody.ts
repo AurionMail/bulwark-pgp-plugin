@@ -13,6 +13,7 @@ import { VERIFY_PREFIX, STATE_PREFIX} from '../shared.ts';
 import {unlockedDecryptMaps} from '../util.ts';
 import { isCapable } from '../index.tsx';
 import { indexAndPersistDecryptedMail } from '../cache.ts';
+import { addAttachmentToCache, clearAllAttachmentsCache } from '../aurion/session-broadcast.ts';
 
 /**
  * Main entry point for rendering PGP-processed email bodies.
@@ -78,6 +79,11 @@ export async function onRenderEmailBody(body: any, ctx: any): Promise<any | unde
       if (parsed.attachments) {
         // Not awaited: it may ask the user a question, and the message shows first.
         void scanAndImportKeysFromAttachments(parsed.attachments, fromEmail);
+      }
+
+      await clearAllAttachmentsCache();
+      for(const att of parsed.attachments){
+        await addAttachmentToCache(ctx.id, att.dataUrl, att.name);
       }
 
       return {
@@ -404,6 +410,12 @@ async function handleMimeEncrypted(
     void scanAndImportKeysFromAttachments(parsed.attachments, fromEmail);
   }
    await indexAndPersistDecryptedMail(result.keyRecordAccountId, ctx.id, parsed.text ||parsed.html || '');
+
+  await clearAllAttachmentsCache();
+  for(const att of parsed.attachments){
+        await addAttachmentToCache(ctx.id, att.dataUrl, att.name);
+  }
+
   return {
     ...body,
     handledBy: 'openpgp',
