@@ -38,6 +38,11 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
     
           const api = await initAurionAPI();
 
+        const baseData = await api.getCryptpadData();
+        if (!baseData) {
+                return undefined;
+        }
+        const token = baseData.token;
     
           const accounts = await host.user.getAccounts();
           const defaultAccount = accounts.find((acc: any) => acc.isConnected && acc.isDefault);
@@ -57,6 +62,7 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
             server: serverUrl,
             color: avatarColor,
             aurionToken: api.getToken(),
+            Session_JWT: token,
             logoutAll: logOutAll ? Date.now() : false,
             initAccount: initAccount ? true : false
           });
