@@ -11,15 +11,10 @@ export async function fetchCryptDriveSecret(): Promise<string | null> {
   return secret;
 }
 
-export async function fetchCryptDriveTreeSecret(): Promise<string | null> {
-  const {secret} = await requestCustomSecret('cryptpad-tree', await getCurrentAccountId() || '')
-  return secret;
-}
 
-
-export async function openCryptpad(logOutAll: boolean = false){
+export async function openCryptpad(logOutAll: boolean = false, initAccount: boolean = false): Promise<void> {
           const cryptpadDomain = await config('CryptpadURL');
-          const send = await sendDATAtoCryptpad(cryptpadDomain, logOutAll)
+          const send = await sendDATAtoCryptpad(cryptpadDomain, logOutAll, initAccount)
           if(!send){
             return;
           }
@@ -32,7 +27,7 @@ export async function openCryptpad(logOutAll: boolean = false){
           }
 }
 
-export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: boolean = false){
+export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: boolean = false, initAccount: boolean = false){
           const secret = await fetchCryptDriveSecret();
           if (!secret) {
             host.toast.error("Unable to retrieve secret. Please ensure your default key is unlocked and try again.");
@@ -41,14 +36,13 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
     
           const { ciphertextHex, ivHex, seedHex } = await processSecret(secret);
     
-          const treeSecret = await fetchCryptDriveTreeSecret();
-          if (!treeSecret) {
-            host.toast.error("Unable to retrieve tree secret. Please ensure your default key is unlocked and try again.");
-            return false;
-          }
           const api = await initAurionAPI();
-          const { ciphertextHex: treeCiphertextHex, ivHex: treeIvHex, seedHex: treeSeedHex } = await processSecret(treeSecret);
-          const {id: treeId} = await api.createBridgeSecret(treeCiphertextHex);
+
+        const baseData = await api.getCryptpadData();
+        if (!baseData) {
+                return undefined;
+        }
+        const token = baseData.token;
     
           const accounts = await host.user.getAccounts();
           const defaultAccount = accounts.find((acc: any) => acc.isConnected && acc.isDefault);
@@ -67,10 +61,10 @@ export async function sendDATAtoCryptpad(cryptpadDomain: string, logOutAll: bool
             mail: email,
             server: serverUrl,
             color: avatarColor,
-            dangerousTreeSecretStorage : settings().StoreDangerous && await config('allowPersistentKeys') === true,
-            treeSecret: { id: treeId, seed: treeSeedHex, iv: treeIvHex },
             aurionToken: api.getToken(),
+            Session_JWT: token,
             logoutAll: logOutAll ? Date.now() : false,
+            initAccount: initAccount ? true : false
           });
           return true;
         }

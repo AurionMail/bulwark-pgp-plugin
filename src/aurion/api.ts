@@ -1,5 +1,5 @@
 import { KeyRecord, EncryptedMessageCache } from '../storage.ts';
-import { bufferToBase64, base64ToBuffer, getCurrentAccountId } from '../util.ts';
+import { bufferToBase64, base64ToBuffer } from '../util.ts';
 import host from '@plugin-host';
 
 export type AccountState = 'active' | 'held' | 'pending_password_reset';
@@ -25,13 +25,6 @@ export interface BridgeSecretCreated {
 export interface BridgeSecretRetrieved {
   id: string;
   encryptedData: string;
-}
-
-export interface VaultTree {
-  userId: string;
-  encryptedPayload: string;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface ProxyAccountInfo {
@@ -156,6 +149,14 @@ export interface ListLogsResponse {
   logs: UserLog[];
   limit: number;
   offset: number;
+}
+
+export interface CryptpadDataResponse {
+  username: string;
+  sso_seed: string;
+  public_key: string;
+  block: string;
+  token: string;
 }
 
 const base64ToUint8Array = (base64: string): Uint8Array => {
@@ -302,17 +303,6 @@ export class AurionAPI {
     return { keys, messageCache, pluginsData };
   }
 
-  public async getTree(): Promise<VaultTree> {
-    return this.request<VaultTree>('/api/vault/tree', {
-      method: 'GET',
-    });
-  }
-
-  public async deleteTree(): Promise<{ status: string }> {
-    return this.request<{ status: string }>('/api/vault/tree', {
-      method: 'DELETE',
-    });
-  }
 
   public async addMessage(messageCache: EncryptedMessageCache): Promise<{ status: string }> {
     const networkCache = [
@@ -531,6 +521,12 @@ export class AurionAPI {
     const endpoint = query ? `/api/logs?${query}` : '/api/logs';
 
     return this.request<ListLogsResponse>(endpoint, {
+      method: 'GET',
+    });
+  }
+
+  public async getCryptpadData(): Promise<CryptpadDataResponse> {
+    return this.request<CryptpadDataResponse>('/api/auth/cryptpad/info', {
       method: 'GET',
     });
   }
