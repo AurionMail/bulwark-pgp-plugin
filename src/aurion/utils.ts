@@ -189,6 +189,13 @@ async function GiveSSOTokenToSSO(api: AurionAPI): Promise<boolean> {
 
 export async function generateKeyOnActivate() {
     try {
+      // warn the user we start generating a key, it can take some time
+        host.ui.confirm({
+              title: host.i18n.t('generate.welwome.title'),
+              message: host.i18n.t('generate.welwome.message'),
+              confirmLabel: host.i18n.t('generate.welwome.confirm_label'),
+              danger: false});
+
       const account = (await host.user.getAccounts())[0]
       const data = {pass: '', email: account.email, name: account.username}
           if(!data.pass || data.pass.trim() === ""){
@@ -262,6 +269,11 @@ export async function generateKeyOnActivate() {
 
       
       host.toast.success(host.i18n.t('settings.success.key_generated'));
+      host.ui.confirm({
+              title: host.i18n.t('generate.end.title'),
+              message: host.i18n.t('generate.end.message'),
+              confirmLabel: host.i18n.t('generate.end.confirm_label'),
+              danger: false});
     } catch (err: any) {
       host.toast.error(host.i18n.t('settings.error.generic_failure', { message: err.message }));
     }

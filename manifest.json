@@ -185,6 +185,12 @@
   },
   "locales": {
     "en": {
+      "generate.welwome.title": "Welcome to AurionMail!",
+      "generate.welwome.message": "Seems like it's your first time using AurionMail. We will generate a new key for you. This may take a few seconds (up to 1 minute), please be patient. You will be warned when your account is ready to use.",
+      "generate.welwome.confirm_label": "Let's go!",
+      "generate.end.title": "Key successfully generated",
+      "generate.end.message": "Your new key pair has been generated. Your account is now ready to use. You can now use AurionMail. If you want to export your private key, go to settings, Aurion PGP, and then export your key. To completey activate your account, you can go to the Cloud logo on sidebar to activate your CryptDrive account.",
+      "generate.end.confirm_label": "OK",
       "settings.cryptpad.popup_title": "Warning: Allow popup to open",
       "settings.cryptpad.popup_message": "To continue, please make sure to allow the popup to open. This is required, if you do not allow this popup, you will lose data of Cryptpad.",
       "settings.cryptpad.ok": "OK",
